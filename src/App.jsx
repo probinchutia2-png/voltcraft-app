@@ -34,6 +34,8 @@ import {
   Upload,
   Menu
 } from 'lucide-react';
+import LoginScreen from './LoginScreen.jsx';
+import { DEMO_USERS, ROLES, clearSession, loadSession, saveSession } from './auth.js';
 
 // --- INITIAL DATA: Realistic Assam / Dibrugarh Context ---
 
@@ -375,7 +377,10 @@ const INITIAL_INCIDENTS = [
 
 export default function App() {
   const [darkMode, setDarkMode] = useState(true);
-  const [activeTab, setActiveTab] = useState('admin');
+  // Signed-in user ({ role, email, name }), restored from localStorage on refresh
+  const [currentUser, setCurrentUser] = useState(loadSession);
+  const [users, setUsers] = useState(DEMO_USERS);
+  const [activeTab, setActiveTab] = useState(() => (currentUser ? ROLES[currentUser.role].homeTab : null));
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Shared Interactive State
@@ -436,6 +441,35 @@ export default function App() {
   const openComplaintsCount = jobs.filter((j) => j.complaint && j.complaint.trim().length > 0).length;
   const activeTechCount = technicians.filter((t) => t.onDuty).length;
   const liveBookingRevenue = jobs.reduce((sum, j) => sum + (j.labour + j.materialEst), 0);
+
+  // --- Authentication ---
+  const handleLogin = ({ role, email, name }) => {
+    const user = { role, email, name };
+    saveSession(user);
+    setCurrentUser(user);
+    setActiveTab(ROLES[role].homeTab);
+    window.scrollTo(0, 0);
+  };
+
+  const handleRegister = (newUser) => {
+    setUsers((prev) => [...prev, newUser]);
+    handleLogin(newUser);
+  };
+
+  const handleLogout = () => {
+    clearSession();
+    setCurrentUser(null);
+    setActiveTab(null);
+    setMobileMenuOpen(false);
+    setToast(null);
+    // Don't leave one person's half-filled booking for the next person to sign in
+    setCustName('');
+    setCustPhone('');
+    setCustAddress('');
+    setCustNotes('');
+    setCustPhotoPreview(null);
+    window.scrollTo(0, 0);
+  };
 
   // --- Actions ---
   const handleAssignJob = (jobId, techId) => {
@@ -612,6 +646,22 @@ export default function App() {
     { id: 'blueprint', label: 'Blueprint & SOPs', icon: BookOpen }
   ];
 
+  if (!currentUser) {
+    return (
+      <LoginScreen
+        users={users}
+        onLogin={handleLogin}
+        onRegister={handleRegister}
+        darkMode={darkMode}
+        onToggleTheme={() => setDarkMode(!darkMode)}
+        theme={{ bg, card, muted, inputCls }}
+      />
+    );
+  }
+
+  const currentRole = ROLES[currentUser.role];
+  const visibleNavItems = currentRole.navTabs.map((id) => navItems.find((item) => item.id === id));
+
   // Financial Calculator Derived Values
   const calcMonthlyJobs = calcJobsPerDay * 6 * 24;
   const calcJobRev = calcMonthlyJobs * calcTicketSize;
@@ -669,6 +719,20 @@ export default function App() {
         </div>
       </div>
 
+      {/* Mobile User Badge */}
+      <div className={`lg:hidden flex items-center justify-between gap-3 px-4 py-2.5 border-b ${card}`}>
+        <div className="min-w-0">
+          <div className="text-xs font-semibold truncate" title={currentUser.email}>{currentUser.email}</div>
+          <div className="text-[11px] font-bold text-amber-500">{currentRole.label}</div>
+        </div>
+        <button
+          onClick={handleLogout}
+          className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold ${card}`}
+        >
+          <LogOut className="w-4 h-4" /> Logout
+        </button>
+      </div>
+
       {/* Persistent Left Sidebar */}
       <aside
         className={`${
@@ -686,8 +750,23 @@ export default function App() {
             </div>
           </div>
 
+          {/* User Badge (near the top: the sidebar stretches to the full page height) */}
+          <div className={`hidden lg:block mb-6 p-3 rounded-xl border ${darkMode ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+            <div className="text-sm font-bold truncate">{currentUser.name}</div>
+            <div className={`text-xs truncate ${muted}`} title={currentUser.email}>{currentUser.email}</div>
+            <span className="inline-block mt-2 px-2 py-0.5 rounded bg-amber-500/20 text-amber-500 text-[11px] font-bold">
+              {currentRole.label}
+            </span>
+            <button
+              onClick={handleLogout}
+              className={`mt-3 w-full flex items-center justify-center gap-2 py-2 rounded-lg border text-xs font-semibold transition ${card}`}
+            >
+              <LogOut className="w-4 h-4" /> Logout
+            </button>
+          </div>
+
           <nav className="space-y-1.5">
-            {navItems.map((item) => {
+            {visibleNavItems.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
               return (
